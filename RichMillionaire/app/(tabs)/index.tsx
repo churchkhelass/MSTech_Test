@@ -1,98 +1,293 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+// index.tsx (onboard.tsx)
+import { useState, useEffect, useCallback  } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { router } from 'expo-router';
+import { StyleSheet, TouchableOpacity, Alert, View, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Fonts } from '@/constants/theme';
 
-export default function HomeScreen() {
+const SUBSCRIPTION_KEY = '@subscription';
+
+type SubscriptionData = {
+  isActive: boolean;
+  plan: 'monthly' | 'yearly';
+  purchaseDate: string;
+  expiryDate: string;
+};
+
+// Проверка доступности AsyncStorage
+const checkAsyncStorage = async () => {
+  try {
+    await AsyncStorage.setItem('@test', 'test');
+    await AsyncStorage.removeItem('@test');
+    return true;
+  } catch (error) {
+    console.error('AsyncStorage не доступен:', error);
+    return false;
+  }
+};
+
+export default function SubscriptionStatusScreen() {
+  const [subscription, setSubscription] = useState<SubscriptionData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const init = async () => {
+      const isAvailable = await checkAsyncStorage();
+      if (!isAvailable) {
+        Alert.alert('Ошибка', 'Хранилище не доступно. Перезапустите приложение.');
+      }
+      await loadSubscriptionStatus();
+    };
+
+    init();
+  }, []);
+
+  useEffect(() => {
+  const checkStorage = async () => {
+    try {
+      const AsyncStorageModule = require('@react-native-async-storage/async-storage');
+      console.log('Module loaded:', !!AsyncStorageModule);
+      console.log('Default export:', !!AsyncStorageModule.default);
+    } catch (err) {
+      console.error('Module error:', err);
+    }
+  };
+  checkStorage();
+}, []);
+
+  const loadSubscriptionStatus = async () => {
+    try {
+      const saved = await AsyncStorage.getItem(SUBSCRIPTION_KEY);
+      if (saved) {
+        const data: SubscriptionData = JSON.parse(saved);
+        if (new Date(data.expiryDate) > new Date()) {
+          setSubscription(data);
+        } else {
+          await AsyncStorage.removeItem(SUBSCRIPTION_KEY);
+          setSubscription(null);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load subscription:', error);
+      Alert.alert('Ошибка', 'Не удалось загрузить данные подписки');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const openPurchaseModal = () => {
+    router.push('/modal');
+  };
+
+  // Слушаем событие при возврате из модалки
+  useFocusEffect(
+    useCallback(() => {
+      loadSubscriptionStatus();
+    }, [])
+  );
+
+  if (isLoading) {
+    return (
+      <ThemedView style={styles.loadingContainer}>
+        <ThemedText>Загрузка...</ThemedText>
+      </ThemedView>
+    );
+  }
+
+  const hasActiveSubscription = subscription?.isActive && new Date(subscription.expiryDate) > new Date();
+  const expiryDateFormatted = subscription?.expiryDate
+    ? new Date(subscription.expiryDate).toLocaleDateString('ru-RU')
+    : '';
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
+    <ThemedView style={styles.container}>
+      <ThemedView style={styles.header}>
+        <IconSymbol
+          size={60}
+          color={hasActiveSubscription ? '#4CD964' : '#808080'}
+          name="crown.fill"
+          style={styles.headerIcon}
         />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
+        <ThemedText type="title" style={styles.title}>
+          Премиум доступ
         </ThemedText>
       </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
+      <ThemedView style={styles.statusCard}>
+        {hasActiveSubscription ? (
+          <>
+            <ThemedView style={styles.activeBadge}>
+              <IconSymbol size={20} color="#fff" name="checkmark.circle.fill" />
+              <ThemedText style={styles.activeText}>Активна</ThemedText>
+            </ThemedView>
+
+            <ThemedText style={styles.planTitle}>
+              {subscription.plan === 'monthly' ? 'Месячная подписка' : 'Годовая подписка'}
+            </ThemedText>
+
+            <ThemedView style={styles.infoRow}>
+              <ThemedText style={styles.infoLabel}>Оформлена:</ThemedText>
+              <ThemedText style={styles.infoValue}>
+                {new Date(subscription.purchaseDate).toLocaleDateString('ru-RU')}
+              </ThemedText>
+            </ThemedView>
+
+            <ThemedView style={styles.infoRow}>
+              <ThemedText style={styles.infoLabel}>Действует до:</ThemedText>
+              <ThemedText style={styles.infoValue}>{expiryDateFormatted}</ThemedText>
+            </ThemedView>
+
+            <TouchableOpacity style={styles.cancelButton} onPress={async () => {
+              try {
+                await AsyncStorage.removeItem(SUBSCRIPTION_KEY);
+                setSubscription(null);
+                Alert.alert('Подписка отменена', 'Доступ к премиум-функциям будет утерян');
+              } catch (error) {
+                Alert.alert('Ошибка', 'Не удалось отменить подписку');
+              }
+            }}
+            >
+              <ThemedText style={styles.cancelButtonText}>Отменить подписку</ThemedText>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+            <IconSymbol size={80} color="#ccc" name="lock.fill" style={styles.lockIcon} />
+            <ThemedText style={styles.noSubscriptionTitle}>
+              У вас еще нет подписки
+            </ThemedText>
+            <ThemedText style={styles.noSubscriptionText}>
+              Оформите премиум-доступ, чтобы пользоваться всеми функциями приложения
+            </ThemedText>
+
+            <TouchableOpacity style={styles.buyButton} onPress={openPurchaseModal}>
+              <ThemedText style={styles.buyButtonText}>Купить подписку</ThemedText>
+            </TouchableOpacity>
+          </>
+        )}
       </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+    </ThemedView >
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+    padding: 20,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  header: {
+    alignItems: 'center',
+    marginTop: 40,
+    marginBottom: 30,
+  },
+  headerIcon: {
+    marginBottom: 12,
+  },
+  title: {
+    fontSize: 28,
+    fontFamily: Fonts.rounded,
+    textAlign: 'center',
+  },
+  statusCard: {
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+    marginBottom: 20,
+  },
+  activeBadge: {
     flexDirection: 'row',
+    backgroundColor: '#4CD964',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
     alignItems: 'center',
     gap: 8,
+    marginBottom: 20,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  activeText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 16,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  planTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#000',
+    marginBottom: 20,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  infoLabel: {
+    fontSize: 16,
+    color: '#666',
+  },
+  infoValue: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#000',
+  },
+  cancelButton: {
+    marginTop: 24,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FF3B30',
+  },
+  cancelButtonText: {
+    color: '#FF3B30',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  lockIcon: {
+    marginBottom: 16,
+  },
+  noSubscriptionTitle: {
+    fontSize: 22,
+    fontWeight: '600',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  noSubscriptionText: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 24,
+    lineHeight: 22,
+  },
+  buyButton: {
+    backgroundColor: '#007AFF',
+    paddingVertical: 16,
+    paddingHorizontal: 32,
+    borderRadius: 30,
+    width: '100%',
+    alignItems: 'center',
+  },
+  buyButtonText: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '600',
   },
 });
